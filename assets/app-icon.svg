@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1A2744"/>
+      <stop offset="0.55" stop-color="#0C1324"/>
+      <stop offset="1" stop-color="#05070E"/>
+    </linearGradient>
+    <radialGradient id="warm" cx="74" cy="26" r="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F6C56A" stop-opacity="0.30"/>
+      <stop offset="0.55" stop-color="#F6C56A" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#F6C56A" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cool" cx="14" cy="94" r="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3B66D6" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#3B66D6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="halo" cx="54" cy="54" r="31" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFD27A" stop-opacity="0.55"/>
+      <stop offset="0.55" stop-color="#FFC15A" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#FFB43A" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gold" cx="45" cy="43" r="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFF6D6"/>
+      <stop offset="0.45" stop-color="#FFD67E"/>
+      <stop offset="1" stop-color="#DE8C20"/>
+    </radialGradient>
+    <linearGradient id="moon" x1="70" y1="38" x2="42" y2="70" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#263455"/>
+      <stop offset="0.5" stop-color="#111A30"/>
+      <stop offset="1" stop-color="#05070E"/>
+    </linearGradient>
+    <clipPath id="round">
+      <rect width="108" height="108" rx="24" ry="24"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#round)">
+    <rect width="108" height="108" fill="url(#bg)"/>
+    <rect width="108" height="108" fill="url(#warm)"/>
+    <rect width="108" height="108" fill="url(#cool)"/>
+    <circle cx="54" cy="54" r="30.2" fill="none" stroke="#FFE3AE" stroke-opacity="0.16" stroke-width="1"/>
+    <path d="M46.18,83.17 A30.2,30.2 0 0 1 24.83,61.82" fill="none" stroke="#FFE3AE" stroke-opacity="0.55" stroke-width="1.1" stroke-linecap="round"/>
+    <circle cx="54" cy="54" r="31" fill="url(#halo)"/>
+    <circle cx="54" cy="54" r="25" fill="url(#gold)"/>
+    <circle cx="55.5" cy="52.5" r="20.6" fill="url(#moon)"/>
+    <path d="M61.5,36 A17.6,17.6 0 0 1 71.45,45.05" fill="none" stroke="#B7CCF5" stroke-opacity="0.38" stroke-width="1.35" stroke-linecap="round"/>
+    <path d="M76,27.3 Q76.35,30.45 79.5,30.8 Q76.35,31.15 76,34.3 Q75.65,31.15 72.5,30.8 Q75.65,30.45 76,27.3 Z" fill="#FFF6DC" fill-opacity="0.95"/>
+    <circle cx="29.6" cy="74.2" r="1.25" fill="#FFE7B0" fill-opacity="0.7"/>
+    <circle cx="84.2" cy="47.5" r="0.85" fill="#FFE7B0" fill-opacity="0.5"/>
+  </g>
+</svg>

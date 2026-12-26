@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 单色主题图标（Android 13+ 跟随系统取色）：金色月牙 + 星轨 + 星芒，统一用白色描画由系统着色 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:strokeColor="#66FFFFFF"
+        android:strokeWidth="1.1"
+        android:pathData="M23.8,54 a30.2,30.2 0 1 0 60.4,0 a30.2,30.2 0 1 0 -60.4,0" />
+    <!-- 外圆减去偏移的内圆 = 月牙 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M29,54 a25,25 0 1 0 50,0 a25,25 0 1 0 -50,0 M34.9,52.5 a20.6,20.6 0 1 0 41.2,0 a20.6,20.6 0 1 0 -41.2,0" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M76,27.3 Q76.35,30.45 79.5,30.8 Q76.35,31.15 76,34.3 Q75.65,31.15 72.5,30.8 Q75.65,30.45 76,27.3 Z" />
+    <path
+        android:fillColor="#CCFFFFFF"
+        android:pathData="M29.6,74.2 m-1.25,0 a1.25,1.25 0 1 1 2.5,0 a1.25,1.25 0 1 1 -2.5,0" />
+</vector>

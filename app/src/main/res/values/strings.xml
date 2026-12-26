@@ -1,0 +1,4 @@
+<resources>
+    <!-- 应用名取自《岳阳楼记》“日星隐曜，山岳潜形”：把耀眼的光藏起来，只给懂的人看 -->
+    <string name="app_name">隐曜</string>
+</resources>

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  “隐曜”图标前景：一轮被暗月掩去光芒的金色日冕（日食 / 隐曜），
+  外圈一条细细的星轨与弧光，右上一颗四芒星，寓意“日星隐曜”——把光藏在只有你知道的地方。
+  所有元素都收在 66dp 安全区内，圆形 / 方形 / 水滴形桌面遮罩都不会裁到主体。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 外圈星轨（极淡的完整圆） -->
+    <path
+        android:strokeColor="#29FFE3AE"
+        android:strokeWidth="1"
+        android:pathData="M23.8,54 a30.2,30.2 0 1 0 60.4,0 a30.2,30.2 0 1 0 -60.4,0" />
+    <!-- 星轨左下的一段亮弧 -->
+    <path
+        android:strokeColor="#8CFFE3AE"
+        android:strokeWidth="1.1"
+        android:strokeLineCap="round"
+        android:pathData="M46.18,83.17 A30.2,30.2 0 0 1 24.83,61.82" />
+    <!-- 日冕外圈柔光 -->
+    <path android:pathData="M23,54 a31,31 0 1 0 62,0 a31,31 0 1 0 -62,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="54"
+                android:gradientRadius="31"
+                android:startColor="#8CFFD27A"
+                android:centerColor="#38FFC15A"
+                android:endColor="#00FFB43A" />
+        </aapt:attr>
+    </path>
+    <!-- 金色日冕圆盘 -->
+    <path android:pathData="M29,54 a25,25 0 1 0 50,0 a25,25 0 1 0 -50,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="45"
+                android:centerY="43"
+                android:gradientRadius="40"
+                android:startColor="#FFFFF6D6"
+                android:centerColor="#FFFFD67E"
+                android:endColor="#FFDE8C20" />
+        </aapt:attr>
+    </path>
+    <!-- 掩住光芒的暗月（向右上偏移，留下左下最宽的一弯金色） -->
+    <path android:pathData="M34.9,52.5 a20.6,20.6 0 1 0 41.2,0 a20.6,20.6 0 1 0 -41.2,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="70"
+                android:startY="38"
+                android:endX="42"
+                android:endY="70"
+                android:startColor="#FF263455"
+                android:centerColor="#FF111A30"
+                android:endColor="#FF05070E" />
+        </aapt:attr>
+    </path>
+    <!-- 暗月右上缘的玻璃反光弧 -->
+    <path
+        android:strokeColor="#61B7CCF5"
+        android:strokeWidth="1.35"
+        android:strokeLineCap="round"
+        android:pathData="M61.5,36 A17.6,17.6 0 0 1 71.45,45.05" />
+    <!-- 右上四芒星 -->
+    <path
+        android:fillColor="#F2FFF6DC"
+        android:pathData="M76,27.3 Q76.35,30.45 79.5,30.8 Q76.35,31.15 76,34.3 Q75.65,31.15 72.5,30.8 Q75.65,30.45 76,27.3 Z" />
+    <!-- 远处两颗小星 -->
+    <path
+        android:fillColor="#B3FFE7B0"
+        android:pathData="M29.6,74.2 m-1.25,0 a1.25,1.25 0 1 1 2.5,0 a1.25,1.25 0 1 1 -2.5,0" />
+    <path
+        android:fillColor="#80FFE7B0"
+        android:pathData="M84.2,47.5 m-0.85,0 a0.85,0.85 0 1 1 1.7,0 a0.85,0.85 0 1 1 -1.7,0" />
+</vector>
