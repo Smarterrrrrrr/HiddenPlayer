@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
@@ -147,6 +148,10 @@ fun PatternPad(
     val primary = MaterialTheme.colorScheme.primary
     val idleRing = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.26f)
     val idleDot = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+    // 整体下移（约屏高的 13%，限制在 56~150dp）：原先图标与九宫格偏上，单手/拇指不容易够到，
+    // 下移后九宫格落在屏幕中下部更顺手的位置；小屏或横屏也不会被挤出滚动区域
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val contentShift = (screenHeightDp * 0.13f).coerceIn(56f, 150f).dp
 
     Column(
         modifier = Modifier
@@ -169,6 +174,7 @@ fun PatternPad(
         } else {
             Spacer(Modifier.height(48.dp))
         }
+        Spacer(Modifier.height(contentShift))
         Spacer(Modifier.height(8.dp))
         Box(
             modifier = Modifier

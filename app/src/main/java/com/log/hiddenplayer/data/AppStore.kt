@@ -126,6 +126,57 @@ class AppStore(context: Context) {
             prefs.edit().putString(KEY_SORT_MODE, value).apply()
         }
 
+    /** 视频左右滑动快进 / 倒退手势 */
+    var seekGestureEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SEEK_GESTURE, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SEEK_GESTURE, value).apply()
+        }
+
+    /** 滑动快进灵敏度档位（1~10） */
+    var seekSensitivity: Int
+        get() = prefs.getInt(KEY_SEEK_SENSITIVITY, SEEK_SENSITIVITY_DEFAULT)
+            .coerceIn(SEEK_SENSITIVITY_MIN, SEEK_SENSITIVITY_MAX)
+        set(value) {
+            prefs.edit()
+                .putInt(KEY_SEEK_SENSITIVITY, value.coerceIn(SEEK_SENSITIVITY_MIN, SEEK_SENSITIVITY_MAX))
+                .apply()
+        }
+
+    /** 播放页底部删除按钮 */
+    var feedDeleteButtonEnabled: Boolean
+        get() = prefs.getBoolean(KEY_FEED_DELETE_BUTTON, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_FEED_DELETE_BUTTON, value).apply()
+        }
+
+    /** 屏幕侧边小收藏按钮 */
+    var sideFavoriteEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SIDE_FAVORITE, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SIDE_FAVORITE, value).apply()
+        }
+
+    /** 侧边收藏按钮放在左侧（默认右侧） */
+    var sideFavoriteOnLeft: Boolean
+        get() = prefs.getBoolean(KEY_SIDE_FAVORITE_LEFT, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SIDE_FAVORITE_LEFT, value).apply()
+        }
+
+    /** 侧边收藏按钮纵向位置比例（0~1） */
+    var sideFavoriteY: Float
+        get() = prefs.getFloat(KEY_SIDE_FAVORITE_Y, SIDE_FAVORITE_Y_DEFAULT)
+            .coerceIn(SIDE_FAVORITE_Y_MIN, SIDE_FAVORITE_Y_MAX)
+        set(value) {
+            prefs.edit()
+                .putFloat(
+                    KEY_SIDE_FAVORITE_Y,
+                    value.coerceIn(SIDE_FAVORITE_Y_MIN, SIDE_FAVORITE_Y_MAX),
+                )
+                .apply()
+        }
+
     // ---------- 应用锁 ----------
 
     var lockEnabled: Boolean
@@ -359,6 +410,12 @@ class AppStore(context: Context) {
             obj.put("imageAutoPlaySec", imageAutoPlaySec)
             obj.put("themeAccentArgb", themeAccentArgb)
             obj.put("sortMode", sortMode)
+            obj.put("seekGestureEnabled", seekGestureEnabled)
+            obj.put("seekSensitivity", seekSensitivity)
+            obj.put("feedDeleteButtonEnabled", feedDeleteButtonEnabled)
+            obj.put("sideFavoriteEnabled", sideFavoriteEnabled)
+            obj.put("sideFavoriteOnLeft", sideFavoriteOnLeft)
+            obj.put("sideFavoriteY", sideFavoriteY.toDouble())
             obj.put("knownFolders", JSONArray(knownFolders))
             obj.put("lastViewedPath", lastViewedPath ?: "")
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
@@ -435,6 +492,36 @@ class AppStore(context: Context) {
             if (obj.has("sortMode")) {
                 ed.putString(KEY_SORT_MODE, MediaSort.fromStorage(obj.optString("sortMode")).storage)
             }
+            if (obj.has("seekGestureEnabled")) {
+                ed.putBoolean(KEY_SEEK_GESTURE, obj.optBoolean("seekGestureEnabled", seekGestureEnabled))
+            }
+            if (obj.has("seekSensitivity")) {
+                ed.putInt(
+                    KEY_SEEK_SENSITIVITY,
+                    obj.optInt("seekSensitivity", seekSensitivity)
+                        .coerceIn(SEEK_SENSITIVITY_MIN, SEEK_SENSITIVITY_MAX),
+                )
+            }
+            if (obj.has("feedDeleteButtonEnabled")) {
+                ed.putBoolean(
+                    KEY_FEED_DELETE_BUTTON,
+                    obj.optBoolean("feedDeleteButtonEnabled", feedDeleteButtonEnabled),
+                )
+            }
+            if (obj.has("sideFavoriteEnabled")) {
+                ed.putBoolean(KEY_SIDE_FAVORITE, obj.optBoolean("sideFavoriteEnabled", sideFavoriteEnabled))
+            }
+            if (obj.has("sideFavoriteOnLeft")) {
+                ed.putBoolean(KEY_SIDE_FAVORITE_LEFT, obj.optBoolean("sideFavoriteOnLeft", sideFavoriteOnLeft))
+            }
+            if (obj.has("sideFavoriteY")) {
+                ed.putFloat(
+                    KEY_SIDE_FAVORITE_Y,
+                    obj.optDouble("sideFavoriteY", sideFavoriteY.toDouble())
+                        .toFloat()
+                        .coerceIn(SIDE_FAVORITE_Y_MIN, SIDE_FAVORITE_Y_MAX),
+                )
+            }
             obj.optJSONArray("knownFolders")?.let { arr ->
                 val list = ArrayList<String>()
                 for (i in 0 until arr.length()) {
@@ -466,6 +553,12 @@ class AppStore(context: Context) {
         const val KEY_IMAGE_AUTOPLAY_SEC = "image_autoplay_sec"
         const val KEY_THEME_ACCENT = "theme_accent_argb"
         const val KEY_SORT_MODE = "sort_mode"
+        const val KEY_SEEK_GESTURE = "seek_gesture_enabled"
+        const val KEY_SEEK_SENSITIVITY = "seek_sensitivity"
+        const val KEY_FEED_DELETE_BUTTON = "feed_delete_button_enabled"
+        const val KEY_SIDE_FAVORITE = "side_favorite_enabled"
+        const val KEY_SIDE_FAVORITE_LEFT = "side_favorite_on_left"
+        const val KEY_SIDE_FAVORITE_Y = "side_favorite_y"
         const val KEY_WATCH = "watch_records"
         const val KEY_MOVE_ORIGINS = "move_origins"
         const val KEY_LOCK_ENABLED = "lock_enabled"

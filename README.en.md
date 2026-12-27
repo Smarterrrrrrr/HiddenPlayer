@@ -19,7 +19,7 @@ The name comes from Fan Zhongyan's *Memorial to Yueyang Tower* — "sun, stars, 
 The app reads only the dot-prefixed hidden folder you pick (including subfolders) and gathers its **images, Live Photos, and videos** into one grid, browsed and played as a vertical feed. It requests no network permission: no accounts, no network access, no uploads.
 
 <p align="center">
-  <a href="https://github.com/Smarterrrrrrr/HiddenPlayer/releases/latest"><img src="https://img.shields.io/badge/Download-v0.3.1-2F81F7?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="Download"></a>
+  <a href="https://github.com/Smarterrrrrrr/HiddenPlayer/releases/latest"><img src="https://img.shields.io/badge/Download-v0.3.3-2F81F7?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="Download"></a>
 </p>
 
 ## Features
@@ -42,9 +42,11 @@ The app reads only the dot-prefixed hidden folder you pick (including subfolders
 - **No playback position memory** — every video starts from the beginning, and browsing position is never remembered.
 - **Image zoom** — double-tap or pinch up to 5×, with paging locked while zoomed.
 - **Orientation toggle** — switch between portrait and landscape from the bottom bar.
-- **Auto-play** — enabled from the gallery top bar. Images advance after a configurable 1–20 s dwell time (3 s default); videos and Live Photos advance when they finish. Paused, zoomed, or mid-swipe playback never triggers it, and the last item stops the feed.
+- **Auto-play** — enabled from the gallery top bar. Images advance after a configurable 1–60 s dwell time (3 s default, slider or direct number input); videos and Live Photos advance when they finish. Paused, zoomed, or mid-swipe playback never triggers it, and the last item stops the feed.
+- **Horizontal swipe to seek** — on videos, swipe right to fast-forward and left to rewind, with a live preview bubble and a single seek on release. Optional in Settings, with adjustable sensitivity from 1 to 20 levels (slider or typed number) controlling the jump per 100 dp.
+- **Delete & side favorite** — a fixed-position Delete button (moves to trash) sits to the left of the bottom Favorite button and can be toggled off; a compact side favorite button defaults to the right edge at ~62% screen height and can be switched off, moved to the left, or repositioned vertically. Favoriting no longer shows a "moved to favorites" toast.
 - **Live Photo play modes** — play once, loop, or show the cover until tapped.
-- **Bottom bar** — mark watched/unwatched, favorite, portrait/landscape, move to favorites folder, move to trash.
+- **Bottom bar** — mark watched/unwatched, favorite, delete, portrait/landscape, move to favorites folder.
 - **Caption colors** — separate colors for the file name and its extension.
 
 ### Privacy & security
@@ -67,7 +69,7 @@ The app reads only the dot-prefixed hidden folder you pick (including subfolders
 
 ## Download
 
-Get the latest APK from [Releases](https://github.com/Smarterrrrrrr/HiddenPlayer/releases/latest) (currently v0.3.1).
+Get the latest APK from [Releases](https://github.com/Smarterrrrrrr/HiddenPlayer/releases/latest) (currently v0.3.3).
 
 - Requires Android 11 or newer (minSdk 30).
 - Release builds share the same signing key as earlier versions, so they install over the top; if your installed build uses a different key, uninstall it first.

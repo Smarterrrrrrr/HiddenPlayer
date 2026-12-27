@@ -12,8 +12,8 @@ android {
         applicationId = "com.log.hiddenplayer"
         minSdk = 30
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.3.1"
+        versionCode = 18
+        versionName = "0.3.3"
     }
 
     lint {

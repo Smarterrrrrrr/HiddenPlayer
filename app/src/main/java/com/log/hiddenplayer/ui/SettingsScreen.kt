@@ -21,6 +21,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -40,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,17 +51,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.log.hiddenplayer.data.IMAGE_AUTOPLAY_MAX_SEC
 import com.log.hiddenplayer.data.IMAGE_AUTOPLAY_MIN_SEC
 import com.log.hiddenplayer.data.LivePlayMode
+import com.log.hiddenplayer.data.SEEK_SENSITIVITY_MAX
+import com.log.hiddenplayer.data.SEEK_SENSITIVITY_MIN
+import com.log.hiddenplayer.data.SIDE_FAVORITE_Y_MAX
+import com.log.hiddenplayer.data.SIDE_FAVORITE_Y_MIN
 import com.log.hiddenplayer.ui.theme.ThemeColorPalette
 import com.log.hiddenplayer.ui.theme.appBackground
 import java.io.File
@@ -488,23 +503,25 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "自动播放时图片停留时间",
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = "${settings.imageAutoPlaySec} 秒",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "自动播放时图片停留时间",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    text = "可直接点右侧数字输入（$IMAGE_AUTOPLAY_MIN_SEC~$IMAGE_AUTOPLAY_MAX_SEC 秒）。开启自动播放后，停在图片上等待这么久会自动滑到下一张；视频和 Live 图仍按播放进度自动下滑。",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            NumberInputField(
+                                value = settings.imageAutoPlaySec,
+                                range = IMAGE_AUTOPLAY_MIN_SEC..IMAGE_AUTOPLAY_MAX_SEC,
+                                unit = "秒",
+                                onCommit = vm::setImageAutoPlaySec,
                             )
                         }
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "开启自动播放后，停在图片上等待这么久会自动滑到下一张；视频和 Live 图仍按播放进度自动下滑。",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                         Spacer(Modifier.height(2.dp))
                         Slider(
                             value = settings.imageAutoPlaySec.toFloat(),
@@ -525,6 +542,157 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    // 视频左右滑动快进 / 倒退
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("视频左右滑动快进 / 倒退", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = "播放视频时向右滑动快进、向左滑动倒退；灵敏度越高，相同滑动距离跳转的时长越长。",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = settings.seekGestureEnabled,
+                                onCheckedChange = vm::setSeekGestureEnabled,
+                            )
+                        }
+                        if (settings.seekGestureEnabled) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("灵敏度", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = "滑动 100dp 约跳 ${formatSeekHint(settings.seekSensitivity * 5)}；可直接输入 $SEEK_SENSITIVITY_MIN~$SEEK_SENSITIVITY_MAX 档",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                NumberInputField(
+                                    value = settings.seekSensitivity,
+                                    range = SEEK_SENSITIVITY_MIN..SEEK_SENSITIVITY_MAX,
+                                    unit = "档",
+                                    onCommit = vm::setSeekSensitivity,
+                                )
+                            }
+                            Slider(
+                                value = settings.seekSensitivity.toFloat(),
+                                onValueChange = { vm.setSeekSensitivity(it.roundToInt()) },
+                                valueRange = SEEK_SENSITIVITY_MIN.toFloat()..SEEK_SENSITIVITY_MAX.toFloat(),
+                                steps = SEEK_SENSITIVITY_MAX - SEEK_SENSITIVITY_MIN - 1,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = "低（滑动远、跳转少）",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    text = "高（滑动近、跳转多）",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    // 底部删除按钮
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("底部删除按钮", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                text = "在播放页收藏按钮左侧显示删除按钮，点击把当前文件移入回收站。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = settings.feedDeleteButtonEnabled,
+                            onCheckedChange = vm::setFeedDeleteButtonEnabled,
+                        )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    // 侧边小收藏按钮
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("侧边收藏按钮", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = "在屏幕侧边显示一个小收藏按钮，默认位置参考抖音右侧“喜欢”按钮；点击即可收藏或取消收藏当前文件。",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = settings.sideFavoriteEnabled,
+                                onCheckedChange = vm::setSideFavoriteEnabled,
+                            )
+                        }
+                        if (settings.sideFavoriteEnabled) {
+                            Spacer(Modifier.height(10.dp))
+                            Text("按钮位置", style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(8.dp))
+                            ChoiceRow(
+                                options = listOf("右侧", "左侧"),
+                                selectedIndex = if (settings.sideFavoriteOnLeft) 1 else 0,
+                                onSelect = { vm.setSideFavoriteOnLeft(it == 1) },
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("纵向位置", style = MaterialTheme.typography.bodyMedium)
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    text = "${(settings.sideFavoriteY * 100f).roundToInt()}%",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Slider(
+                                value = settings.sideFavoriteY
+                                    .coerceIn(SIDE_FAVORITE_Y_MIN, SIDE_FAVORITE_Y_MAX),
+                                onValueChange = vm::setSideFavoriteY,
+                                valueRange = SIDE_FAVORITE_Y_MIN..SIDE_FAVORITE_Y_MAX,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = "顶部",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    text = "底部",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -893,5 +1061,105 @@ private fun ColorSettingRow(
                 )
             }
         }
+    }
+}
+
+/** 滑动快进预估跳转提示：不足 1 分钟显示秒数，否则显示分秒 */
+private fun formatSeekHint(totalSec: Int): String {
+    if (totalSec < 60) return "$totalSec 秒"
+    val minutes = totalSec / 60
+    val seconds = totalSec % 60
+    return if (seconds == 0) "$minutes 分钟" else "$minutes 分 $seconds 秒"
+}
+
+/**
+ * 可手动输入数字的小输入框（配合滑块使用）：
+ * 边输入边生效（输入值在范围内才提交，避免输入中间态如 "1" → "12" 被误夹取）；
+ * 输入框获得焦点/数值变化时跟随设置值；输入越界或留空后失焦会恢复为当前实际值。
+ */
+@Composable
+private fun NumberInputField(
+    value: Int,
+    range: IntRange,
+    unit: String,
+    onCommit: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var text by remember { mutableStateOf(value.toString()) }
+    var focused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+
+    fun commitText() {
+        val parsed = text.toIntOrNull()?.takeIf { it in range }
+        if (parsed != null) {
+            text = parsed.toString()
+            if (parsed != value) onCommit(parsed)
+        } else {
+            text = value.toString()
+        }
+    }
+
+    // 滑块拖动、恢复备份等导致外部值变化时同步输入框（正在输入合法数字时不打断）
+    LaunchedEffect(value) {
+        val parsed = text.toIntOrNull()
+        if (parsed != value && (!focused || parsed == null || parsed !in range)) {
+            text = value.toString()
+        }
+    }
+
+    Row(
+        modifier = modifier
+            .height(38.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(
+                width = 1.dp,
+                color = if (focused) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(10.dp),
+            )
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicTextField(
+            value = text,
+            onValueChange = { raw ->
+                val digits = raw.filter { it.isDigit() }.take(3)
+                text = digits
+                val parsed = digits.toIntOrNull()
+                if (parsed != null && parsed in range && parsed != value) onCommit(parsed)
+            },
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    commitText()
+                    focusManager.clearFocus()
+                },
+            ),
+            modifier = Modifier
+                .width(40.dp)
+                .onFocusChanged { state ->
+                    if (state.isFocused != focused) {
+                        if (!state.isFocused) commitText()
+                        focused = state.isFocused
+                    }
+                },
+        )
+        Text(
+            text = unit,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }

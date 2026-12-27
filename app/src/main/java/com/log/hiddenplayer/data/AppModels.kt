@@ -36,10 +36,25 @@ enum class MediaSort(val storage: String, val label: String, val shortLabel: Str
     }
 }
 
-/** 自动播放时图片停留秒数的可选范围（秒） */
+/** 自动播放时图片停留秒数的可选范围（秒，可在设置中滑块调节或手动输入） */
 const val IMAGE_AUTOPLAY_MIN_SEC = 1
-const val IMAGE_AUTOPLAY_MAX_SEC = 20
+const val IMAGE_AUTOPLAY_MAX_SEC = 60
 const val IMAGE_AUTOPLAY_DEFAULT_SEC = 3
+
+/**
+ * 视频左右滑动快进 / 倒退的灵敏度档位（1~20，可在设置中滑块调节或手动输入）。
+ * 每 1 档表示横向每滑动 1dp 跳转 50ms（即滑动 100dp ≈ 5 秒 × 档位）；
+ * 档位越高，相同滑动距离对应的跳转时长越长。
+ */
+const val SEEK_SENSITIVITY_MIN = 1
+const val SEEK_SENSITIVITY_MAX = 20
+const val SEEK_SENSITIVITY_DEFAULT = 3
+const val SEEK_MS_PER_DP_PER_LEVEL = 50f
+
+/** 侧边收藏按钮纵向位置（占屏幕高度比例，从屏幕顶部算起；默认 0.62 参考抖音右侧“喜欢”按钮） */
+const val SIDE_FAVORITE_Y_MIN = 0.15f
+const val SIDE_FAVORITE_Y_MAX = 0.85f
+const val SIDE_FAVORITE_Y_DEFAULT = 0.62f
 
 data class AppSettings(
     val autoMoveFavorite: Boolean = false,
@@ -53,6 +68,18 @@ data class AppSettings(
     val imageAutoPlaySec: Int = IMAGE_AUTOPLAY_DEFAULT_SEC,
     val themeAccentArgb: Long = 0xFFF5B942L,
     val sortMode: MediaSort = MediaSort.DATE_DESC,
+    /** 播放视频时是否允许左右滑动快进 / 倒退（右滑快进、左滑倒退） */
+    val seekGestureEnabled: Boolean = true,
+    /** 左右滑动快进的灵敏度档位（见 SEEK_SENSITIVITY_* 常量） */
+    val seekSensitivity: Int = SEEK_SENSITIVITY_DEFAULT,
+    /** 播放页底部收藏按钮左侧是否显示删除按钮 */
+    val feedDeleteButtonEnabled: Boolean = true,
+    /** 是否在屏幕侧边显示小收藏按钮 */
+    val sideFavoriteEnabled: Boolean = true,
+    /** 侧边收藏按钮是否放在左侧（默认右侧） */
+    val sideFavoriteOnLeft: Boolean = false,
+    /** 侧边收藏按钮纵向位置比例（0 = 顶部，1 = 底部） */
+    val sideFavoriteY: Float = SIDE_FAVORITE_Y_DEFAULT,
 )
 
 /** 应用内回收站条目：主文件与可选的 Live 配对视频 */

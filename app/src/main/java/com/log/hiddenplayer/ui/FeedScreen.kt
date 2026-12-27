@@ -9,6 +9,7 @@ import android.view.LayoutInflater
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -24,9 +25,11 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -36,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -43,10 +47,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
@@ -59,12 +65,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableLongState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -128,6 +136,11 @@ import com.log.hiddenplayer.data.IMAGE_AUTOPLAY_MIN_SEC
 import com.log.hiddenplayer.data.LivePlayMode
 import com.log.hiddenplayer.data.MediaEntry
 import com.log.hiddenplayer.data.MediaType
+import com.log.hiddenplayer.data.SEEK_MS_PER_DP_PER_LEVEL
+import com.log.hiddenplayer.data.SEEK_SENSITIVITY_MAX
+import com.log.hiddenplayer.data.SEEK_SENSITIVITY_MIN
+import com.log.hiddenplayer.data.SIDE_FAVORITE_Y_MAX
+import com.log.hiddenplayer.data.SIDE_FAVORITE_Y_MIN
 import com.log.hiddenplayer.util.LivePhotoCache
 import com.log.hiddenplayer.util.formatFileSize
 import com.log.hiddenplayer.util.MediaDimensions
@@ -975,7 +988,60 @@ fun FeedScreen(
         }
     }
 
-    Box(
+    // ---------- 视频左右滑动快进 / 倒退 ----------
+    // 只对当前正在播放的视频页生效：向右滑（dx 为正）快进，向左滑（dx 为负）倒退；
+    // 滑动距离按 dp 换算成跳转毫秒数（灵敏度档位 × 50ms/dp），松手才 seek 一次（复用进度条的拖动手势逻辑），
+    // 拖动过程中用 SeekOsd 居中气泡显示“快进 / 倒退 多少秒 + 目标时间”。
+    val density = LocalDensity.current.density
+    val seekGestureEnabled = vm.settings.seekGestureEnabled
+    val seekOsdState = remember { mutableStateOf<SeekOsd?>(null) }
+    val seekTracker = remember { SeekDragTracker() }
+    // 防止底部删除按钮被连续快速点击重复触发删除
+    val deletingPaths = remember { mutableSetOf<String>() }
+
+    fun beginSeekDrag() {
+        if (!seekGestureEnabled) return
+        val entry = activeEntry ?: return
+        if (entry.type != MediaType.VIDEO) return
+        val slot = activeSlot ?: return
+        if (slot.boundPath != entry.path || slot.errorTitle != null) return
+        val p = slot.player
+        val dur = runCatching { p.duration }.getOrDefault(0L)
+        if (dur <= 0L) return
+        val start = runCatching { p.currentPosition }.getOrDefault(0L).coerceIn(0L, dur)
+        // 拖动期间先暂停，松手后由 onScrubEnd 按原播放状态恢复
+        val wasPlaying = onScrubStart()
+        seekTracker.reset(entry.path, start, dur, wasPlaying)
+        seekOsdState.value = SeekOsd(targetMs = start, startMs = start, durationMs = dur)
+    }
+
+    fun updateSeekDrag(dragPx: Float) {
+        val session = seekTracker.session ?: return
+        if (activePath != session.path) return
+        seekTracker.dxPx += dragPx
+        val msPerDp = vm.settings.seekSensitivity
+            .coerceIn(SEEK_SENSITIVITY_MIN, SEEK_SENSITIVITY_MAX) * SEEK_MS_PER_DP_PER_LEVEL
+        // 向右滑（dxPx 为正）对应正向跳转（快进），向左滑为倒退回溯
+        val deltaMs = (seekTracker.dxPx / density * msPerDp).toLong()
+        val target = (session.startMs + deltaMs).coerceIn(0L, session.durationMs)
+        seekTracker.targetMs = target
+        seekOsdState.value = SeekOsd(
+            targetMs = target,
+            startMs = session.startMs,
+            durationMs = session.durationMs,
+        )
+    }
+
+    fun finishSeekDrag(cancel: Boolean) {
+        val session = seekTracker.session ?: return
+        seekTracker.session = null
+        seekOsdState.value = null
+        // 取消时回到起始位置（若原先在播放会恢复播放），与进度条拖动结束后统一走 onScrubEnd
+        val target = if (cancel) session.startMs else seekTracker.targetMs
+        onScrubEnd(target, session.wasPlaying)
+    }
+
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(Color.Black),
@@ -999,8 +1065,13 @@ fun FeedScreen(
                 entry = entry,
                 slot = bindings[entry.path],
                 isActive = page == activePage && !scrolling,
+                seekGestureEnabled = seekGestureEnabled && entry.type == MediaType.VIDEO,
                 onZoomChanged = { zoomed = it },
                 onTogglePlay = { togglePlay() },
+                onSeekDragStart = { beginSeekDrag() },
+                onSeekDrag = { dx -> updateSeekDrag(dx) },
+                onSeekDragEnd = { finishSeekDrag(false) },
+                onSeekDragCancel = { finishSeekDrag(true) },
             )
         }
 
@@ -1067,6 +1138,15 @@ fun FeedScreen(
                 playerDims = if (entry.path == activePath) videoDimsState else null,
                 onScrubStart = { onScrubStart() },
                 onScrubEnd = { ms, was -> onScrubEnd(ms, was) },
+                onDelete = {
+                    // 同一个文件删除中忽略重复点击，避免二次删除报“删除失败”
+                    if (deletingPaths.add(entry.path)) {
+                        vm.deleteToTrash(listOf(entry)) {
+                            deletingPaths.remove(entry.path)
+                            reconcileTick++
+                        }
+                    }
+                },
                 onFavoriteChanged = {
                     // 普通“全部”列表里点收藏只是改标记，不需要对所有文件做一遍 IO 存在性检查；
                     // 只有收藏筛选（取消收藏要移除条目）或开启自动移动（文件路径会变）才需要刷新列表
@@ -1074,6 +1154,43 @@ fun FeedScreen(
                 },
             )
         }
+
+        // 屏幕侧边小收藏按钮（默认位置参考抖音右侧“喜欢”按钮）：收藏状态与底部收藏按钮共用同一份数据
+        if (vm.settings.sideFavoriteEnabled) {
+            val sideEntry = activeEntry
+            if (sideEntry != null) {
+                val favorite = vm.isFavorite(sideEntry)
+                val onLeft = vm.settings.sideFavoriteOnLeft
+                val yFraction = vm.settings.sideFavoriteY
+                    .coerceIn(SIDE_FAVORITE_Y_MIN, SIDE_FAVORITE_Y_MAX)
+                val edge = 12.dp
+                val buttonSize = 46.dp
+                val x = if (onLeft) edge else (maxWidth - buttonSize - edge).coerceAtLeast(edge)
+                // 避开顶部栏与底部信息栏
+                val minY = 76.dp
+                val maxY = (maxHeight - 156.dp).coerceAtLeast(minY)
+                val y = (maxHeight * yFraction - buttonSize / 2f).coerceIn(minY, maxY)
+                SideFavoriteButton(
+                    favorite = favorite,
+                    onClick = {
+                        vm.toggleFavorite(sideEntry) {
+                            if (filter == MediaFilter.FAVORITES || vm.settings.autoMoveFavorite) {
+                                reconcileTick++
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .offset(x = x, y = y)
+                        .size(buttonSize),
+                )
+            }
+        }
+
+        // 左右滑动快进 / 倒退时的居中预览气泡（只在拖动期间出现）
+        SeekOsdOverlay(
+            state = seekOsdState,
+            modifier = Modifier.align(Alignment.Center),
+        )
     }
 }
 
@@ -1082,10 +1199,22 @@ private fun FeedPage(
     entry: MediaEntry,
     slot: FeedSlot?,
     isActive: Boolean,
+    seekGestureEnabled: Boolean,
     onZoomChanged: (Boolean) -> Unit,
     onTogglePlay: () -> Unit,
+    onSeekDragStart: () -> Unit,
+    onSeekDrag: (Float) -> Unit,
+    onSeekDragEnd: () -> Unit,
+    onSeekDragCancel: () -> Unit,
 ) {
     val context = LocalContext.current
+    // 手势协程的 pointerInput 只按路径创建一次，回调必须经 rememberUpdatedState 读取最新值，
+    // 否则翻页后仍会调用旧组合里的回调（操作到上一页或旧的 activity 状态）
+    val currentTogglePlay by rememberUpdatedState(onTogglePlay)
+    val currentSeekStart by rememberUpdatedState(onSeekDragStart)
+    val currentSeekDrag by rememberUpdatedState(onSeekDrag)
+    val currentSeekEnd by rememberUpdatedState(onSeekDragEnd)
+    val currentSeekCancel by rememberUpdatedState(onSeekDragCancel)
     Box(
         Modifier
             .fillMaxSize()
@@ -1146,8 +1275,27 @@ private fun FeedPage(
                     Modifier
                         .matchParentSize()
                         .pointerInput(entry.path) {
-                            detectTapGestures(onTap = { onTogglePlay() })
-                        },
+                            detectTapGestures(onTap = { currentTogglePlay() })
+                        }
+                        .then(
+                            // 视频页横向拖动：向右快进、向左倒退。detectHorizontalDragGestures 只有横向越过
+                            // 触摸阈值才接管并消费事件，纵向滑动仍交给 VerticalPager；简单点按仍走上面的 tap
+                            if (seekGestureEnabled) {
+                                Modifier.pointerInput(entry.path) {
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { currentSeekStart() },
+                                        onDragEnd = { currentSeekEnd() },
+                                        onDragCancel = { currentSeekCancel() },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            currentSeekDrag(dragAmount)
+                                        },
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
                 )
             }
         }
@@ -1374,6 +1522,7 @@ private fun FeedBottomPanel(
     playerDims: Pair<Int, Int>?,
     onScrubStart: () -> Boolean,
     onScrubEnd: (Long, Boolean) -> Unit,
+    onDelete: () -> Unit,
     onFavoriteChanged: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1464,12 +1613,25 @@ private fun FeedBottomPanel(
                 }
             }
             Spacer(Modifier.width(6.dp))
-            // 收藏放在最右下角，图标和文字比之前略大一点（自动播放开关已移到主界面筛选条右侧）
+            // 删除按钮放在收藏按钮左侧（可在设置中关闭），点击把当前文件移入应用内回收站。
+            // 两个按钮都用固定宽度并居中：收藏切换成“已收藏”时不会把删除按钮挤着左右移动。
+            if (settings.feedDeleteButtonEnabled) {
+                FeedAction(
+                    icon = Icons.Filled.Delete,
+                    label = "删除",
+                    active = false,
+                    activeColor = Color.White,
+                    modifier = Modifier.width(48.dp),
+                ) { onDelete() }
+                Spacer(Modifier.width(12.dp))
+            }
+            // 收藏放在最右下角，图标和文字比之前略大一点（自动播放开关已移到主界面筛选栏右侧）
             FeedAction(
                 icon = if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                 label = if (favorite) "已收藏" else "收藏",
                 active = favorite,
                 activeColor = Color(0xFFFF8FB1),
+                modifier = Modifier.width(64.dp),
                 large = true,
             ) { vm.toggleFavorite(entry) { onFavoriteChanged() } }
         }
@@ -1663,15 +1825,16 @@ private fun FeedAction(
     label: String,
     active: Boolean,
     activeColor: Color,
+    modifier: Modifier = Modifier,
     large: Boolean = false,
     onClick: () -> Unit,
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(
-                horizontal = if (large) 10.dp else 8.dp,
+                horizontal = if (large) 6.dp else 4.dp,
                 vertical = if (large) 6.dp else 4.dp,
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1686,6 +1849,8 @@ private fun FeedAction(
             text = label,
             color = if (active) activeColor else Color.White.copy(alpha = 0.85f),
             fontSize = if (large) 11.5.sp else 10.sp,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -1852,4 +2017,125 @@ private fun formatTime(ms: Long): String {
     val m = (totalSec % 3600L) / 60L
     val s = totalSec % 60L
     return if (h > 0L) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+}
+
+/** 侧边小收藏按钮：半透明圆形底 + 心形，已收藏时粉色实心并略微放大 */
+@Composable
+private fun SideFavoriteButton(
+    favorite: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scale by animateFloatAsState(
+        targetValue = if (favorite) 1.08f else 1f,
+        label = "sideFavoriteScale",
+    )
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.36f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            contentDescription = if (favorite) "取消收藏" else "收藏",
+            tint = if (favorite) Color(0xFFFF8FB1) else Color.White,
+            modifier = Modifier.size(25.dp),
+        )
+    }
+}
+
+private class SeekSession(
+    val path: String,
+    val startMs: Long,
+    val durationMs: Long,
+    val wasPlaying: Boolean,
+)
+
+/** 一次左右滑动快进 / 倒退过程中的临时状态（不参与重组，由 SeekOsd 单独驱动界面刷新） */
+private class SeekDragTracker {
+    var session: SeekSession? = null
+    var dxPx: Float = 0f
+    var targetMs: Long = 0L
+
+    fun reset(path: String, startMs: Long, durationMs: Long, wasPlaying: Boolean) {
+        session = SeekSession(path, startMs, durationMs, wasPlaying)
+        dxPx = 0f
+        targetMs = startMs
+    }
+}
+
+private data class SeekOsd(
+    val targetMs: Long,
+    val startMs: Long,
+    val durationMs: Long,
+)
+
+/** 左右滑动快进 / 倒退时的居中预览：跳转时长、目标时间与目标位置进度条 */
+@Composable
+private fun SeekOsdOverlay(
+    state: State<SeekOsd?>,
+    modifier: Modifier = Modifier,
+) {
+    val osd = state.value ?: return
+    val diff = osd.targetMs - osd.startMs
+    val forward = diff >= 0
+    val fraction = if (osd.durationMs > 0L) {
+        (osd.targetMs.toDouble() / osd.durationMs.toDouble()).toFloat().coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    Surface(
+        modifier = modifier,
+        color = Color.Black.copy(alpha = 0.62f),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = (if (forward) "快进 +" else "倒退 -") + formatSeekDelta(kotlin.math.abs(diff)),
+                color = Color.White,
+                fontSize = 17.sp,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "${formatTime(osd.targetMs)} / ${formatTime(osd.durationMs)}",
+                color = Color.White.copy(alpha = 0.78f),
+                fontSize = 12.sp,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .width(150.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White.copy(alpha = 0.22f)),
+            ) {
+                if (fraction > 0.001f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .fillMaxHeight()
+                            .background(Color.White),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatSeekDelta(ms: Long): String {
+    val totalSec = (ms.coerceAtLeast(0L) + 500L) / 1000L
+    val m = totalSec / 60L
+    val s = totalSec % 60L
+    return if (m > 0L) "${m} 分 ${s} 秒" else "${s} 秒"
 }

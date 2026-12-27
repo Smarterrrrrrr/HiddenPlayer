@@ -19,7 +19,7 @@
 应用只读取你指定的、以 `.` 开头的隐藏文件夹（含子文件夹），把里面的**图片、Live 图（动态照片）和视频**收进同一个网格，用上下滑动的方式连续浏览和播放。它没有申请网络权限，不联网、不需要账号、不上传任何文件。
 
 <p align="center">
-  <a href="https://github.com/Smarterrrrrrr/HiddenPlayer/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E7%89%88-v0.3.1-2F81F7?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="下载最新版"></a>
+  <a href="https://github.com/Smarterrrrrrr/HiddenPlayer/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E7%89%88-v0.3.3-2F81F7?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="下载最新版"></a>
 </p>
 
 ## 功能
@@ -42,9 +42,11 @@
 - **不记播放位置**：视频每次都从头播放，也不记忆上次浏览到哪里。
 - **图片缩放**：支持双击 / 双指缩放（最高 5 倍），放大期间不会误触翻页。
 - **横竖屏切换**：播放页底部可一键在竖屏与横屏之间切换。
-- **自动连播**：在主界面顶栏开启。图片停留时间可在设置中调为 1～20 秒（默认 3 秒），视频和 Live 图播完一轮后自动下滑；手动暂停、放大图片或正在滑动时不会触发，到最后一项停住。
+- **自动连播**：在主界面顶栏开启。图片停留时间可在设置中调为 1～60 秒（默认 3 秒，滑块调节或直接输入数字），视频和 Live 图播完一轮后自动下滑；手动暂停、放大图片或正在滑动时不会触发，到最后一项停住。
+- **视频左右滑动快进 / 倒退**：播放视频时向右滑快进、向左滑倒退，拖动中显示预览气泡，松手才真正跳转；可在设置中开关，灵敏度 1～20 档（滑块或直接输入数字，控制每 100dp 对应的跳转秒数）。
+- **底部删除与侧边收藏**：底部「收藏」左侧可显示固定位置的「删除」按钮（移入回收站，可开关）；屏幕侧边还有一个小收藏按钮，默认在右侧约 62% 屏高处，可开关、切换左右侧并调整纵向位置。点收藏不再弹出“已移动到收藏夹”提示。
 - **Live 图播放方式**：自动播放一次 / 循环播放 / 仅显示封面、点击播放，三选一。
-- **底部操作栏**：标记已看 / 未看、收藏、竖屏 / 横屏、移动到收藏文件夹、移入回收站。
+- **底部操作栏**：标记已看 / 未看、收藏、删除、竖屏 / 横屏、移动到收藏文件夹。
 - **画面文字颜色**：底部的文件名与扩展名可分别设置颜色。
 
 ### 隐私与安全
@@ -67,7 +69,7 @@
 
 ## 下载
 
-前往 [Releases](https://github.com/Smarterrrrrrr/HiddenPlayer/releases/latest) 下载最新 APK（当前 v0.3.1）。
+前往 [Releases](https://github.com/Smarterrrrrrr/HiddenPlayer/releases/latest) 下载最新 APK（当前 v0.3.3）。
 
 - 系统要求：Android 11 及以上（minSdk 30）。
 - Release 包与历史版本使用同一签名，可直接覆盖安装；若手机上装的是其他签名版本，请先卸载旧版。

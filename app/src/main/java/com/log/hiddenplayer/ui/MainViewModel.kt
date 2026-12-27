@@ -20,6 +20,10 @@ import com.log.hiddenplayer.data.LivePlayMode
 import com.log.hiddenplayer.data.MediaEntry
 import com.log.hiddenplayer.data.MediaScanner
 import com.log.hiddenplayer.data.MediaSort
+import com.log.hiddenplayer.data.SEEK_SENSITIVITY_MAX
+import com.log.hiddenplayer.data.SEEK_SENSITIVITY_MIN
+import com.log.hiddenplayer.data.SIDE_FAVORITE_Y_MAX
+import com.log.hiddenplayer.data.SIDE_FAVORITE_Y_MIN
 import com.log.hiddenplayer.data.ScanCache
 import com.log.hiddenplayer.data.TrashRecord
 import com.log.hiddenplayer.data.WatchRecord
@@ -36,6 +40,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /** 观看记录落盘操作：单消费者队列按顺序在 IO 线程写独立文件，避免主线程做文件 IO、也保证移动/恢复顺序 */
@@ -67,6 +72,12 @@ private class ReloadedSettings(
     val imageAutoPlaySec: Int,
     val themeAccentArgb: Long,
     val sortMode: String,
+    val seekGestureEnabled: Boolean,
+    val seekSensitivity: Int,
+    val feedDeleteButtonEnabled: Boolean,
+    val sideFavoriteEnabled: Boolean,
+    val sideFavoriteOnLeft: Boolean,
+    val sideFavoriteY: Float,
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -141,6 +152,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             imageAutoPlaySec = store.imageAutoPlaySec,
             themeAccentArgb = store.themeAccentArgb,
             sortMode = MediaSort.fromStorage(store.sortMode),
+            seekGestureEnabled = store.seekGestureEnabled,
+            seekSensitivity = store.seekSensitivity,
+            feedDeleteButtonEnabled = store.feedDeleteButtonEnabled,
+            sideFavoriteEnabled = store.sideFavoriteEnabled,
+            sideFavoriteOnLeft = store.sideFavoriteOnLeft,
+            sideFavoriteY = store.sideFavoriteY,
         ),
     )
         private set
@@ -577,7 +594,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         store.livePlayMode = mode.storage
     }
 
-    /** 自动连播时图片停留时间（秒），1~20 秒；播放页正在计时时会按新值重新计时 */
+    /** 自动连播时图片停留时间（秒），1~60 秒；播放页正在计时时会按新值重新计时 */
     fun setImageAutoPlaySec(seconds: Int) {
         val value = seconds.coerceIn(IMAGE_AUTOPLAY_MIN_SEC, IMAGE_AUTOPLAY_MAX_SEC)
         if (settings.imageAutoPlaySec == value) return
@@ -589,6 +606,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (settings.themeAccentArgb == argb) return
         settings = settings.copy(themeAccentArgb = argb)
         store.themeAccentArgb = argb
+    }
+
+    /** 播放视频时左右滑动快进 / 倒退 */
+    fun setSeekGestureEnabled(enabled: Boolean) {
+        if (settings.seekGestureEnabled == enabled) return
+        settings = settings.copy(seekGestureEnabled = enabled)
+        store.seekGestureEnabled = enabled
+    }
+
+    /** 滑动快进灵敏度档位（1~20） */
+    fun setSeekSensitivity(level: Int) {
+        val value = level.coerceIn(SEEK_SENSITIVITY_MIN, SEEK_SENSITIVITY_MAX)
+        if (settings.seekSensitivity == value) return
+        settings = settings.copy(seekSensitivity = value)
+        store.seekSensitivity = value
+    }
+
+    /** 播放页底部收藏按钮左侧的删除按钮 */
+    fun setFeedDeleteButtonEnabled(enabled: Boolean) {
+        if (settings.feedDeleteButtonEnabled == enabled) return
+        settings = settings.copy(feedDeleteButtonEnabled = enabled)
+        store.feedDeleteButtonEnabled = enabled
+    }
+
+    /** 屏幕侧边小收藏按钮 */
+    fun setSideFavoriteEnabled(enabled: Boolean) {
+        if (settings.sideFavoriteEnabled == enabled) return
+        settings = settings.copy(sideFavoriteEnabled = enabled)
+        store.sideFavoriteEnabled = enabled
+    }
+
+    fun setSideFavoriteOnLeft(onLeft: Boolean) {
+        if (settings.sideFavoriteOnLeft == onLeft) return
+        settings = settings.copy(sideFavoriteOnLeft = onLeft)
+        store.sideFavoriteOnLeft = onLeft
+    }
+
+    /** 侧边收藏按钮纵向位置（0~1 的屏高比例，按 1% 取整保存） */
+    fun setSideFavoriteY(fraction: Float) {
+        val value = ((fraction.coerceIn(SIDE_FAVORITE_Y_MIN, SIDE_FAVORITE_Y_MAX) * 100f).roundToInt() / 100f)
+        if (settings.sideFavoriteY == value) return
+        settings = settings.copy(sideFavoriteY = value)
+        store.sideFavoriteY = value
     }
 
     // ---------- 应用锁 ----------
@@ -673,18 +733,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * 播放页心形按钮：
      * - 普通文件：切换应用内收藏标记；若开启“收藏时自动移动”，收藏时同时移入真实收藏目录
      * - 位于真实收藏目录的文件：取消收藏会把文件移回隐藏文件夹
+     * 点击收藏只切换状态，不弹“已移动到收藏文件夹 / 已移回隐藏文件夹”提示（移动失败等其他提示照旧）；
      * onChanged 在状态更新（含可能的文件移动）结束后回调，调用方据此刷新列表
      */
     fun toggleFavorite(entry: MediaEntry, onChanged: () -> Unit = {}) {
         viewModelScope.launch {
             if (isInsideFavoritesDir(entry.file)) {
-                moveEntry(entry, toFavorites = false)
+                moveEntry(entry, toFavorites = false, notifySuccess = false)
             } else if (entry.path in favorites) {
                 setFavoriteMark(entry.path, false)
             } else {
                 setFavoriteMark(entry.path, true)
                 if (settings.autoMoveFavorite) {
-                    moveEntry(entry, toFavorites = true)
+                    moveEntry(entry, toFavorites = true, notifySuccess = false)
                 }
             }
             onChanged()
@@ -774,6 +835,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         toFavorites: Boolean,
         notify: Boolean = true,
         rescan: Boolean = true,
+        /** 是否在成功时提示“已移动到收藏文件夹 / 已移回隐藏文件夹”；点收藏触发的移动传 false */
+        notifySuccess: Boolean = true,
     ): Boolean {
         val selected = selectedFolderPath?.let { File(it) }
         val destDir: File = if (toFavorites) {
@@ -827,7 +890,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         store.saveMoveOrigins(moveOrigins)
 
         if (rescan) scanAll()
-        if (notify) toast(if (toFavorites) "已移动到收藏文件夹" else "已移回隐藏文件夹")
+        if (notify && notifySuccess) {
+            toast(if (toFavorites) "已移动到收藏文件夹" else "已移回隐藏文件夹")
+        }
         return true
     }
 
@@ -1136,6 +1201,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 imageAutoPlaySec = store.imageAutoPlaySec,
                 themeAccentArgb = store.themeAccentArgb,
                 sortMode = store.sortMode,
+                seekGestureEnabled = store.seekGestureEnabled,
+                seekSensitivity = store.seekSensitivity,
+                feedDeleteButtonEnabled = store.feedDeleteButtonEnabled,
+                sideFavoriteEnabled = store.sideFavoriteEnabled,
+                sideFavoriteOnLeft = store.sideFavoriteOnLeft,
+                sideFavoriteY = store.sideFavoriteY,
             )
         }
         favorites = loaded.favorites
@@ -1155,6 +1226,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             imageAutoPlaySec = loaded.imageAutoPlaySec,
             themeAccentArgb = loaded.themeAccentArgb,
             sortMode = MediaSort.fromStorage(loaded.sortMode),
+            seekGestureEnabled = loaded.seekGestureEnabled,
+            seekSensitivity = loaded.seekSensitivity,
+            feedDeleteButtonEnabled = loaded.feedDeleteButtonEnabled,
+            sideFavoriteEnabled = loaded.sideFavoriteEnabled,
+            sideFavoriteOnLeft = loaded.sideFavoriteOnLeft,
+            sideFavoriteY = loaded.sideFavoriteY,
         )
         moveOrigins.clear()
         moveOrigins.putAll(loaded.moveOrigins)
