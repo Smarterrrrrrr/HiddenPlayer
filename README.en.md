@@ -39,7 +39,7 @@ The app reads only the dot-prefixed hidden folder you pick (including subfolders
 ### Playback
 
 - **Vertical feed** — swipe up and down through images, Live Photos, and videos; neighbors preload ahead of time.
-- **No playback position memory** — every video starts from the beginning, and browsing position is never remembered.
+- **No playback position memory** — every video starts from the beginning, and browsing position is never remembered. Images, Live Photos, and videos are marked watched as soon as you land on the page, with no minimum playback time.
 - **Image zoom** — double-tap or pinch up to 5×, with paging locked while zoomed.
 - **Orientation toggle** — switch between portrait and landscape from the bottom bar.
 - **Auto-play** — enabled from the gallery top bar. Images advance after a configurable 1–60 s dwell time (3 s default, slider or direct number input); videos and Live Photos advance when they finish. Paused, zoomed, or mid-swipe playback never triggers it, and the last item stops the feed.

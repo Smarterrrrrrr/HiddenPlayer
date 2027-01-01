@@ -476,7 +476,7 @@ fun FeedScreen(
     ) { feedItems.size }
 
     var zoomed by remember { mutableStateOf(false) }
-    // 自动播放由主界面筛选条右侧的开关控制；进入播放页后沿用，视频 / Live 播完一轮、图片停留约 3 秒后自动下滑
+    // 自动播放由主界面顶栏的开关控制；进入播放页后沿用，视频 / Live 播完一轮、图片停留设置时长后自动下滑
     var reconcileTick by remember { mutableIntStateOf(0) }
     var retryTick by remember { mutableIntStateOf(0) }
     var foregroundTick by remember { mutableIntStateOf(0) }
@@ -840,7 +840,7 @@ fun FeedScreen(
         scope.launch { pagerState.animateScrollToPage(page + 1) }
     }
 
-    // 视频进度轮询与已看判定（图片 / Live 图的已看判定见下方“滑到即已看”）；不记忆播放位置。
+    // 视频进度轮询（图片 / Live 图和视频的已看判定统一见下方“滑到即已看”）；不记忆播放位置。
     // 视频的像素尺寸也在这里顺便从播放器已选中的视频轨格式读取（带旋转换算），
     // 不再为视频单独开 MediaMetadataRetriever
     LaunchedEffect(activePath, activeSlot) {
@@ -870,26 +870,17 @@ fun FeedScreen(
                     }
                     if (videoDimsState != dims) videoDimsState = dims
                 }
-                if (slot.errorTitle == null && !vm.isWatched(entry.path)) {
-                    // 视频保持阈值判定：max(3 秒, 时长 3%) 或进度 90%
-                    val watchedAt = if (dur > 0L) maxOf(3000L, dur * 3L / 100L) else 3000L
-                    if (pos >= watchedAt || (dur > 0L && pos >= dur * 9L / 10L)) {
-                        vm.markWatched(entry.path)
-                    }
-                }
             }
             // 播放中保持 150ms 高频刷新进度；暂停 / 切后台时降到 1 秒，减少无谓唤醒
             delay(if (playing) 150L else 1000L)
         }
     }
 
-    // 图片 / Live 图：滑到这一页即视为已看过，不设停留时间门槛
+    // 所有类型（视频 / 图片 / Live 图）：滑到并停在这一页即视为已看过，不设播放秒数或停留时长门槛
     LaunchedEffect(activePath, activePage, scrolling, feedItems) {
         if (scrolling) return@LaunchedEffect
         val entry = feedItems.getOrNull(activePage) ?: return@LaunchedEffect
-        if (entry.type == MediaType.IMAGE || entry.type == MediaType.LIVE) {
-            vm.markWatched(entry.path)
-        }
+        vm.markWatched(entry.path)
     }
 
     // 收藏 / 移动文件后刷新列表：去掉已移走的文件，以及收藏筛选里已取消收藏的项
