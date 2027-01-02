@@ -75,6 +75,7 @@ private class ReloadedSettings(
     val seekGestureEnabled: Boolean,
     val seekSensitivity: Int,
     val feedDeleteButtonEnabled: Boolean,
+    val longPressFastForwardEnabled: Boolean,
     val sideFavoriteEnabled: Boolean,
     val sideFavoriteOnLeft: Boolean,
     val sideFavoriteY: Float,
@@ -155,6 +156,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             seekGestureEnabled = store.seekGestureEnabled,
             seekSensitivity = store.seekSensitivity,
             feedDeleteButtonEnabled = store.feedDeleteButtonEnabled,
+            longPressFastForwardEnabled = store.longPressFastForwardEnabled,
             sideFavoriteEnabled = store.sideFavoriteEnabled,
             sideFavoriteOnLeft = store.sideFavoriteOnLeft,
             sideFavoriteY = store.sideFavoriteY,
@@ -628,6 +630,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (settings.feedDeleteButtonEnabled == enabled) return
         settings = settings.copy(feedDeleteButtonEnabled = enabled)
         store.feedDeleteButtonEnabled = enabled
+    }
+
+    /** 长按屏幕侧边 2 倍速快进视频 */
+    fun setLongPressFastForwardEnabled(enabled: Boolean) {
+        if (settings.longPressFastForwardEnabled == enabled) return
+        settings = settings.copy(longPressFastForwardEnabled = enabled)
+        store.longPressFastForwardEnabled = enabled
     }
 
     /** 屏幕侧边小收藏按钮 */
@@ -1204,6 +1213,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 seekGestureEnabled = store.seekGestureEnabled,
                 seekSensitivity = store.seekSensitivity,
                 feedDeleteButtonEnabled = store.feedDeleteButtonEnabled,
+                longPressFastForwardEnabled = store.longPressFastForwardEnabled,
                 sideFavoriteEnabled = store.sideFavoriteEnabled,
                 sideFavoriteOnLeft = store.sideFavoriteOnLeft,
                 sideFavoriteY = store.sideFavoriteY,
@@ -1229,6 +1239,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             seekGestureEnabled = loaded.seekGestureEnabled,
             seekSensitivity = loaded.seekSensitivity,
             feedDeleteButtonEnabled = loaded.feedDeleteButtonEnabled,
+            longPressFastForwardEnabled = loaded.longPressFastForwardEnabled,
             sideFavoriteEnabled = loaded.sideFavoriteEnabled,
             sideFavoriteOnLeft = loaded.sideFavoriteOnLeft,
             sideFavoriteY = loaded.sideFavoriteY,

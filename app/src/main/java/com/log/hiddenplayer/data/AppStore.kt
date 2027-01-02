@@ -150,6 +150,13 @@ class AppStore(context: Context) {
             prefs.edit().putBoolean(KEY_FEED_DELETE_BUTTON, value).apply()
         }
 
+    /** 长按屏幕侧边 2 倍速快进视频 */
+    var longPressFastForwardEnabled: Boolean
+        get() = prefs.getBoolean(KEY_LONG_PRESS_FAST_FORWARD, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_LONG_PRESS_FAST_FORWARD, value).apply()
+        }
+
     /** 屏幕侧边小收藏按钮 */
     var sideFavoriteEnabled: Boolean
         get() = prefs.getBoolean(KEY_SIDE_FAVORITE, true)
@@ -413,6 +420,7 @@ class AppStore(context: Context) {
             obj.put("seekGestureEnabled", seekGestureEnabled)
             obj.put("seekSensitivity", seekSensitivity)
             obj.put("feedDeleteButtonEnabled", feedDeleteButtonEnabled)
+            obj.put("longPressFastForwardEnabled", longPressFastForwardEnabled)
             obj.put("sideFavoriteEnabled", sideFavoriteEnabled)
             obj.put("sideFavoriteOnLeft", sideFavoriteOnLeft)
             obj.put("sideFavoriteY", sideFavoriteY.toDouble())
@@ -508,6 +516,12 @@ class AppStore(context: Context) {
                     obj.optBoolean("feedDeleteButtonEnabled", feedDeleteButtonEnabled),
                 )
             }
+            if (obj.has("longPressFastForwardEnabled")) {
+                ed.putBoolean(
+                    KEY_LONG_PRESS_FAST_FORWARD,
+                    obj.optBoolean("longPressFastForwardEnabled", longPressFastForwardEnabled),
+                )
+            }
             if (obj.has("sideFavoriteEnabled")) {
                 ed.putBoolean(KEY_SIDE_FAVORITE, obj.optBoolean("sideFavoriteEnabled", sideFavoriteEnabled))
             }
@@ -556,6 +570,7 @@ class AppStore(context: Context) {
         const val KEY_SEEK_GESTURE = "seek_gesture_enabled"
         const val KEY_SEEK_SENSITIVITY = "seek_sensitivity"
         const val KEY_FEED_DELETE_BUTTON = "feed_delete_button_enabled"
+        const val KEY_LONG_PRESS_FAST_FORWARD = "long_press_fast_forward_enabled"
         const val KEY_SIDE_FAVORITE = "side_favorite_enabled"
         const val KEY_SIDE_FAVORITE_LEFT = "side_favorite_on_left"
         const val KEY_SIDE_FAVORITE_Y = "side_favorite_y"

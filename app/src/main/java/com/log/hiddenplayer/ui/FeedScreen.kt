@@ -8,6 +8,7 @@ import android.net.Uri
 import android.view.LayoutInflater
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -25,7 +26,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,6 +95,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
@@ -200,6 +203,14 @@ private const val PREPLAY_RETURN_HYST = 0.12f
 
 /** 松手后超过该比例即吸附到下一页（与提前播放阈值配套，避免刚播又弹回） */
 private const val PAGER_SNAP_THRESHOLD = 0.22f
+
+/** 点击屏幕正中间切换全屏（隐藏 / 显示所有界面元素）的命中区域：屏幕中央这一比例范围 */
+private const val CENTER_TAP_MIN_FRACTION = 0.32f
+private const val CENTER_TAP_MAX_FRACTION = 0.68f
+
+/** 长按屏幕侧边 2 倍速快进的命中区域：左 / 右侧各占屏宽的比例 */
+private const val SIDE_LONG_PRESS_FRACTION = 0.20f
+private const val LONG_PRESS_FAST_FORWARD_SPEED = 2f
 
 /**
  * 进入一页时允许从当前位置直接续播的上限：
@@ -353,6 +364,7 @@ private fun releaseSlot(slot: FeedSlot, bindings: MutableMap<String, FeedSlot>) 
     runCatching {
         slot.player.stop()
         slot.player.clearMediaItems()
+        slot.player.setPlaybackSpeed(1f)
         slot.player.volume = 0f
         slot.player.playWhenReady = false
     }
@@ -413,6 +425,7 @@ private suspend fun prepareSlot(
         val started = runCatching {
             p.stop()
             p.clearMediaItems()
+            p.setPlaybackSpeed(1f)
             // 预热阶段不触碰音频焦点，静音预播不会抢走当前页的焦点
             p.setAudioAttributes(audioAttributes(), false)
             slot.audioFocusEnabled = false
@@ -476,6 +489,8 @@ fun FeedScreen(
     ) { feedItems.size }
 
     var zoomed by remember { mutableStateOf(false) }
+    // 全屏沉浸：点击屏幕正中间后隐藏顶栏、底部信息、侧边按钮等所有界面元素，只留画面；再次点击恢复
+    var chromeHidden by remember { mutableStateOf(false) }
     // 自动播放由主界面顶栏的开关控制；进入播放页后沿用，视频 / Live 播完一轮、图片停留设置时长后自动下滑
     var reconcileTick by remember { mutableIntStateOf(0) }
     var retryTick by remember { mutableIntStateOf(0) }
@@ -513,6 +528,12 @@ fun FeedScreen(
     val panelPage = activePage.coerceIn(0, feedItems.lastIndex)
     val activePath = activeEntry?.path
     val activeSlot = activePath?.let { bindings[it] }
+
+    // 隐藏界面时当前页若播放出错，自动恢复界面，方便看到错误提示并重试 / 下一项
+    val activeErrorTitle = activeSlot?.errorTitle
+    LaunchedEffect(activeErrorTitle, chromeHidden) {
+        if (chromeHidden && activeErrorTitle != null) chromeHidden = false
+    }
 
     // 滑动时提前切换活动页：向下一页/上一页滑过约 1/4 页就切到目标页并开始播放，
     // 不必等停稳；松手回弹或停稳后以 settledPage 为准。提前切换后保留迟滞，避免边界来回抖动。
@@ -1032,6 +1053,55 @@ fun FeedScreen(
         onScrubEnd(target, session.wasPlaying)
     }
 
+    // ---------- 长按侧边 2 倍速快进 ----------
+    // 仅对当前播放的视频生效：按住屏幕左 / 右侧边超过长按阈值后以 2 倍速播放，松手恢复 1 倍速；
+    // 若长按前处于手动暂停，松手后按原状态暂停（停在快进到的位置）。
+    val longPressFastForwardEnabled = vm.settings.longPressFastForwardEnabled
+    var fastForwardPath by remember { mutableStateOf<String?>(null) }
+    var fastForwardRestorePaused by remember { mutableStateOf(false) }
+
+    fun startFastForward() {
+        val entry = activeEntry ?: return
+        if (entry.type != MediaType.VIDEO) return
+        val slot = activeSlot ?: return
+        if (slot.boundPath != entry.path || slot.errorTitle != null) return
+        val p = slot.player
+        val st = runCatching { p.playbackState }.getOrDefault(Player.STATE_IDLE)
+        if (st == Player.STATE_IDLE || st == Player.STATE_ENDED) return
+        val wasPaused = pausedPath == entry.path
+        fastForwardPath = entry.path
+        fastForwardRestorePaused = wasPaused
+        if (wasPaused) {
+            // 暂停状态下长按：先恢复播放，松手后再恢复暂停
+            pausedPath = null
+            slot.wantActive = true
+            slot.setBufferingActive(true)
+            slot.applyAudioFocus(true)
+            p.volume = 1f
+            runCatching {
+                p.playWhenReady = true
+                p.play()
+            }
+        }
+        runCatching { p.setPlaybackSpeed(LONG_PRESS_FAST_FORWARD_SPEED) }
+    }
+
+    fun stopFastForward() {
+        val path = fastForwardPath ?: return
+        fastForwardPath = null
+        val slot = bindings[path]
+        runCatching { slot?.player?.setPlaybackSpeed(1f) }
+        val restorePaused = fastForwardRestorePaused
+        fastForwardRestorePaused = false
+        if (restorePaused && activePath == path && pausedPath == null) {
+            pausedPath = path
+            if (activeEntry?.type == MediaType.LIVE) liveManualArmed = null
+            runCatching {
+                if (slot?.player?.isPlaying == true) slot.player.pause()
+            }
+        }
+    }
+
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -1057,8 +1127,13 @@ fun FeedScreen(
                 slot = bindings[entry.path],
                 isActive = page == activePage && !scrolling,
                 seekGestureEnabled = seekGestureEnabled && entry.type == MediaType.VIDEO,
+                longPressFastForwardEnabled = longPressFastForwardEnabled &&
+                    entry.type == MediaType.VIDEO,
                 onZoomChanged = { zoomed = it },
+                onCenterTap = { chromeHidden = !chromeHidden },
                 onTogglePlay = { togglePlay() },
+                onFastForwardStart = { startFastForward() },
+                onFastForwardEnd = { stopFastForward() },
                 onSeekDragStart = { beginSeekDrag() },
                 onSeekDrag = { dx -> updateSeekDrag(dx) },
                 onSeekDragEnd = { finishSeekDrag(false) },
@@ -1066,101 +1141,129 @@ fun FeedScreen(
             )
         }
 
-        FeedTopBar(
-            index = panelPage,
-            total = feedItems.size,
-            isLandscape = isLandscape,
-            entry = activeEntry,
-            vm = vm,
-            onBack = onClose,
-            onToggleOrientation = {
-                activity?.requestedOrientation = if (isLandscape) {
-                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                } else {
-                    ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                }
-            },
-            onMutated = { reconcileTick++ },
+        AnimatedVisibility(
+            visible = !chromeHidden,
             modifier = Modifier.align(Alignment.TopCenter),
-        )
+            enter = slideInVertically(animationSpec = tween(200)) { -it } +
+                fadeIn(animationSpec = tween(180)),
+            exit = slideOutVertically(animationSpec = tween(180)) { -it } +
+                fadeOut(animationSpec = tween(150)),
+        ) {
+            FeedTopBar(
+                index = panelPage,
+                total = feedItems.size,
+                isLandscape = isLandscape,
+                entry = activeEntry,
+                vm = vm,
+                onBack = onClose,
+                onToggleOrientation = {
+                    activity?.requestedOrientation = if (isLandscape) {
+                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    } else {
+                        ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                    }
+                },
+                onMutated = { reconcileTick++ },
+            )
+        }
 
         // 仅在停稳且当前页就是活动页、且是视频/Live 时显示加载/错误提示：
-        // 滑动过程中、切到图片时、以及图片本身上都不出现任何居中图标
-        if (!scrolling && activePage == settledPage && activeEntry != null &&
-            activeEntry.type != MediaType.IMAGE
+        // 滑动过程中、切到图片时、以及图片本身上都不出现任何居中图标；全屏隐藏界面时也不显示
+        AnimatedVisibility(
+            visible = !chromeHidden && !scrolling && activePage == settledPage &&
+                activeEntry != null && activeEntry?.type != MediaType.IMAGE,
+            modifier = Modifier.align(Alignment.Center),
+            enter = fadeIn(animationSpec = tween(150)),
+            exit = fadeOut(animationSpec = tween(150)),
         ) {
-            FeedCenterStatus(
-                entry = activeEntry,
-                slot = activeSlot,
-                hasNext = activePage < feedItems.lastIndex,
-                onRetry = { retryActive() },
-                onNext = { goNext() },
-                modifier = Modifier.align(Alignment.Center),
-            )
+            val centerEntry = activeEntry
+            if (centerEntry != null && centerEntry.type != MediaType.IMAGE) {
+                FeedCenterStatus(
+                    entry = centerEntry,
+                    slot = activeSlot,
+                    hasNext = activePage < feedItems.lastIndex,
+                    onRetry = { retryActive() },
+                    onNext = { goNext() },
+                )
+            }
         }
 
         // 底部描述跟随 activePage：滑动到约 1/4 页时就和播放一起提前切换，并带上下滑动淡入淡出，
-        // 不会等到整页停稳才姗姗来迟
-        AnimatedContent(
-            targetState = panelPage,
-            transitionSpec = {
-                val dir = if (targetState > initialState) 1 else -1
-                (slideInVertically(animationSpec = tween(190)) { h -> dir * h / 5 } +
-                    fadeIn(animationSpec = tween(160)))
-                    .togetherWith(
-                        slideOutVertically(animationSpec = tween(150)) { h -> -dir * h / 5 } +
-                            fadeOut(animationSpec = tween(120)),
-                    )
-            },
-            contentAlignment = Alignment.BottomStart,
-            label = "feedBottomPanel",
+        // 不会等到整页停稳才姗姗来迟；全屏隐藏界面时整体滑出隐藏
+        AnimatedVisibility(
+            visible = !chromeHidden,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth(),
-        ) { page ->
-            val entry = feedItems.getOrNull(page) ?: return@AnimatedContent
-            FeedBottomPanel(
-                entry = entry,
-                vm = vm,
-                isActive = entry.path == activePath,
-                paused = pausedPath == entry.path,
-                positionState = positionState,
-                durationState = durationState,
-                playerDims = if (entry.path == activePath) videoDimsState else null,
-                onScrubStart = { onScrubStart() },
-                onScrubEnd = { ms, was -> onScrubEnd(ms, was) },
-                onDelete = {
-                    // 同一个文件删除中忽略重复点击，避免二次删除报“删除失败”
-                    if (deletingPaths.add(entry.path)) {
-                        vm.deleteToTrash(listOf(entry)) {
-                            deletingPaths.remove(entry.path)
-                            reconcileTick++
+            enter = slideInVertically(animationSpec = tween(200)) { it } +
+                fadeIn(animationSpec = tween(180)),
+            exit = slideOutVertically(animationSpec = tween(180)) { it } +
+                fadeOut(animationSpec = tween(150)),
+        ) {
+            AnimatedContent(
+                targetState = panelPage,
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (slideInVertically(animationSpec = tween(190)) { h -> dir * h / 5 } +
+                        fadeIn(animationSpec = tween(160)))
+                        .togetherWith(
+                            slideOutVertically(animationSpec = tween(150)) { h -> -dir * h / 5 } +
+                                fadeOut(animationSpec = tween(120)),
+                        )
+                },
+                contentAlignment = Alignment.BottomStart,
+                label = "feedBottomPanel",
+                modifier = Modifier.fillMaxWidth(),
+            ) { page ->
+                val entry = feedItems.getOrNull(page) ?: return@AnimatedContent
+                FeedBottomPanel(
+                    entry = entry,
+                    vm = vm,
+                    isActive = entry.path == activePath,
+                    paused = pausedPath == entry.path,
+                    positionState = positionState,
+                    durationState = durationState,
+                    playerDims = if (entry.path == activePath) videoDimsState else null,
+                    onScrubStart = { onScrubStart() },
+                    onScrubEnd = { ms, was -> onScrubEnd(ms, was) },
+                    onDelete = {
+                        // 同一个文件删除中忽略重复点击，避免二次删除报“删除失败”
+                        if (deletingPaths.add(entry.path)) {
+                            vm.deleteToTrash(listOf(entry)) {
+                                deletingPaths.remove(entry.path)
+                                reconcileTick++
+                            }
                         }
-                    }
-                },
-                onFavoriteChanged = {
-                    // 普通“全部”列表里点收藏只是改标记，不需要对所有文件做一遍 IO 存在性检查；
-                    // 只有收藏筛选（取消收藏要移除条目）或开启自动移动（文件路径会变）才需要刷新列表
-                    if (filter == MediaFilter.FAVORITES || vm.settings.autoMoveFavorite) reconcileTick++
-                },
-            )
+                    },
+                    onFavoriteChanged = {
+                        // 普通“全部”列表里点收藏只是改标记，不需要对所有文件做一遍 IO 存在性检查；
+                        // 只有收藏筛选（取消收藏要移除条目）或开启自动移动（文件路径会变）才需要刷新列表
+                        if (filter == MediaFilter.FAVORITES || vm.settings.autoMoveFavorite) reconcileTick++
+                    },
+                )
+            }
         }
 
         // 屏幕侧边小收藏按钮（默认位置参考抖音右侧“喜欢”按钮）：收藏状态与底部收藏按钮共用同一份数据
-        if (vm.settings.sideFavoriteEnabled) {
-            val sideEntry = activeEntry
-            if (sideEntry != null) {
-                val favorite = vm.isFavorite(sideEntry)
-                val onLeft = vm.settings.sideFavoriteOnLeft
-                val yFraction = vm.settings.sideFavoriteY
-                    .coerceIn(SIDE_FAVORITE_Y_MIN, SIDE_FAVORITE_Y_MAX)
-                val edge = 12.dp
-                val buttonSize = 46.dp
-                val x = if (onLeft) edge else (maxWidth - buttonSize - edge).coerceAtLeast(edge)
-                // 避开顶部栏与底部信息栏
-                val minY = 76.dp
-                val maxY = (maxHeight - 156.dp).coerceAtLeast(minY)
-                val y = (maxHeight * yFraction - buttonSize / 2f).coerceIn(minY, maxY)
+        val sideEntry = activeEntry
+        if (vm.settings.sideFavoriteEnabled && sideEntry != null) {
+            val favorite = vm.isFavorite(sideEntry)
+            val onLeft = vm.settings.sideFavoriteOnLeft
+            val yFraction = vm.settings.sideFavoriteY
+                .coerceIn(SIDE_FAVORITE_Y_MIN, SIDE_FAVORITE_Y_MAX)
+            val edge = 12.dp
+            val buttonSize = 46.dp
+            val x = if (onLeft) edge else (maxWidth - buttonSize - edge).coerceAtLeast(edge)
+            // 避开顶部栏与底部信息栏
+            val minY = 76.dp
+            val maxY = (maxHeight - 156.dp).coerceAtLeast(minY)
+            val y = (maxHeight * yFraction - buttonSize / 2f).coerceIn(minY, maxY)
+            AnimatedVisibility(
+                visible = !chromeHidden,
+                modifier = Modifier.offset(x = x, y = y),
+                enter = fadeIn(animationSpec = tween(180)),
+                exit = fadeOut(animationSpec = tween(150)),
+            ) {
                 SideFavoriteButton(
                     favorite = favorite,
                     onClick = {
@@ -1170,18 +1273,25 @@ fun FeedScreen(
                             }
                         }
                     },
-                    modifier = Modifier
-                        .offset(x = x, y = y)
-                        .size(buttonSize),
+                    modifier = Modifier.size(buttonSize),
                 )
             }
         }
 
-        // 左右滑动快进 / 倒退时的居中预览气泡（只在拖动期间出现）
+        // 左右滑动快进 / 倒退时的居中预览气泡（只在拖动期间出现；全屏隐藏界面时拖动仍显示反馈）
         SeekOsdOverlay(
             state = seekOsdState,
             modifier = Modifier.align(Alignment.Center),
         )
+
+        // 长按侧边 2 倍速快进的顶部提示（只在按住期间出现）
+        if (fastForwardPath != null && fastForwardPath == activePath) {
+            FastForwardOsd(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 72.dp),
+            )
+        }
     }
 }
 
@@ -1191,8 +1301,12 @@ private fun FeedPage(
     slot: FeedSlot?,
     isActive: Boolean,
     seekGestureEnabled: Boolean,
+    longPressFastForwardEnabled: Boolean,
     onZoomChanged: (Boolean) -> Unit,
+    onCenterTap: () -> Unit,
     onTogglePlay: () -> Unit,
+    onFastForwardStart: () -> Unit,
+    onFastForwardEnd: () -> Unit,
     onSeekDragStart: () -> Unit,
     onSeekDrag: (Float) -> Unit,
     onSeekDragEnd: () -> Unit,
@@ -1201,7 +1315,10 @@ private fun FeedPage(
     val context = LocalContext.current
     // 手势协程的 pointerInput 只按路径创建一次，回调必须经 rememberUpdatedState 读取最新值，
     // 否则翻页后仍会调用旧组合里的回调（操作到上一页或旧的 activity 状态）
+    val currentCenterTap by rememberUpdatedState(onCenterTap)
     val currentTogglePlay by rememberUpdatedState(onTogglePlay)
+    val currentFastForwardStart by rememberUpdatedState(onFastForwardStart)
+    val currentFastForwardEnd by rememberUpdatedState(onFastForwardEnd)
     val currentSeekStart by rememberUpdatedState(onSeekDragStart)
     val currentSeekDrag by rememberUpdatedState(onSeekDrag)
     val currentSeekEnd by rememberUpdatedState(onSeekDragEnd)
@@ -1217,6 +1334,7 @@ private fun FeedPage(
                     file = entry.file,
                     isActive = isActive,
                     onZoomChanged = onZoomChanged,
+                    onCenterTap = onCenterTap,
                 )
             }
 
@@ -1265,30 +1383,184 @@ private fun FeedPage(
                 Box(
                     Modifier
                         .matchParentSize()
-                        .pointerInput(entry.path) {
-                            detectTapGestures(onTap = { currentTogglePlay() })
-                        }
-                        .then(
-                            // 视频页横向拖动：向右快进、向左倒退。detectHorizontalDragGestures 只有横向越过
-                            // 触摸阈值才接管并消费事件，纵向滑动仍交给 VerticalPager；简单点按仍走上面的 tap
-                            if (seekGestureEnabled) {
-                                Modifier.pointerInput(entry.path) {
-                                    detectHorizontalDragGestures(
-                                        onDragStart = { currentSeekStart() },
-                                        onDragEnd = { currentSeekEnd() },
-                                        onDragCancel = { currentSeekCancel() },
-                                        onHorizontalDrag = { change, dragAmount ->
-                                            change.consume()
-                                            currentSeekDrag(dragAmount)
-                                        },
-                                    )
-                                }
-                            } else {
-                                Modifier
-                            },
-                        ),
+                        .pointerInput(entry.path, seekGestureEnabled, longPressFastForwardEnabled) {
+                            val pointerScope = this
+                            detectFeedGestures(
+                                seekEnabled = seekGestureEnabled,
+                                longPressEnabled = longPressFastForwardEnabled,
+                                onTap = { pos ->
+                                    val w = pointerScope.size.width.toFloat()
+                                    val h = pointerScope.size.height.toFloat()
+                                    if (isCenterTap(pos, w, h)) {
+                                        currentCenterTap()
+                                    } else {
+                                        currentTogglePlay()
+                                    }
+                                },
+                                onLongPressStart = { currentFastForwardStart() },
+                                onLongPressEnd = { currentFastForwardEnd() },
+                                onSeekStart = { currentSeekStart() },
+                                onSeekDrag = { dx -> currentSeekDrag(dx) },
+                                onSeekEnd = { currentSeekEnd() },
+                                onSeekCancel = { currentSeekCancel() },
+                            )
+                        },
                 )
             }
+        }
+    }
+}
+
+/** 点击位置是否落在屏幕正中间的全屏切换区域 */
+private fun isCenterTap(pos: Offset, width: Float, height: Float): Boolean {
+    if (width <= 0f || height <= 0f) return false
+    val nx = pos.x / width
+    val ny = pos.y / height
+    return nx in CENTER_TAP_MIN_FRACTION..CENTER_TAP_MAX_FRACTION &&
+        ny in CENTER_TAP_MIN_FRACTION..CENTER_TAP_MAX_FRACTION
+}
+
+/** 长按位置是否落在屏幕左 / 右侧边的快进区域 */
+private fun isSideLongPressZone(x: Float, width: Float): Boolean {
+    if (width <= 0f) return false
+    return x <= width * SIDE_LONG_PRESS_FRACTION ||
+        x >= width * (1f - SIDE_LONG_PRESS_FRACTION)
+}
+
+private const val DECISION_NONE = 0
+private const val DECISION_TAP = 1
+private const val DECISION_SEEK = 2
+private const val DECISION_CANCEL = 3
+private const val DECISION_LONG_PRESS = 4
+
+private class FeedDecisionProbe(
+    val downId: PointerId,
+    val downPos: Offset,
+    val seekEnabled: Boolean,
+    val slop: Float,
+) {
+    var upPos: Offset = downPos
+    var totalDx: Float = 0f
+}
+
+/**
+ * 在判定出手势类型前不消费事件：纵向移动交还给 VerticalPager。
+ * 返回 DECISION_TAP / DECISION_SEEK / DECISION_CANCEL 之一，判定为横向拖动时消费当前事件。
+ */
+private suspend fun AwaitPointerEventScope.awaitFeedDecision(probe: FeedDecisionProbe): Int {
+    while (true) {
+        val event = awaitPointerEvent()
+        val change = event.changes.firstOrNull { it.id == probe.downId } ?: return DECISION_CANCEL
+        if (!change.pressed) {
+            probe.upPos = change.position
+            return DECISION_TAP
+        }
+        if (change.isConsumed) return DECISION_CANCEL
+        val dx = change.position.x - probe.downPos.x
+        val dy = change.position.y - probe.downPos.y
+        val absX = kotlin.math.abs(dx)
+        val absY = kotlin.math.abs(dy)
+        if (absX > probe.slop && absX >= absY) {
+            if (!probe.seekEnabled) return DECISION_CANCEL
+            probe.totalDx = dx
+            change.consume()
+            return DECISION_SEEK
+        }
+        if (absY > probe.slop) return DECISION_CANCEL
+    }
+}
+
+/**
+ * 播放页统一手势：
+ * - 点按：落在屏幕正中间时切换全屏（隐藏 / 显示界面元素），其余位置切换播放 / 暂停；
+ * - 横向拖动（开启时）：向右快进、向左倒退，纵向与斜向交给 VerticalPager 翻页；
+ * - 长按（开启时）：在屏幕左 / 右侧边按住超过系统长按时间即触发 2 倍速快进，松手结束。
+ * 三种手势合在一个指针循环里判断，避免长按松开时被当成一次点按。
+ */
+private suspend fun PointerInputScope.detectFeedGestures(
+    seekEnabled: Boolean,
+    longPressEnabled: Boolean,
+    onTap: (Offset) -> Unit,
+    onLongPressStart: () -> Unit,
+    onLongPressEnd: () -> Unit,
+    onSeekStart: () -> Unit,
+    onSeekDrag: (Float) -> Unit,
+    onSeekEnd: () -> Unit,
+    onSeekCancel: () -> Unit,
+) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        if (down.isConsumed) return@awaitEachGesture
+        val downPos = down.position
+        val viewWidth = size.width.toFloat()
+        val canLongPress = longPressEnabled && isSideLongPressZone(downPos.x, viewWidth)
+        val longPressTimeout = viewConfiguration.longPressTimeoutMillis
+        val probe = FeedDecisionProbe(
+            downId = down.id,
+            downPos = downPos,
+            seekEnabled = seekEnabled,
+            slop = viewConfiguration.touchSlop,
+        )
+
+        val decision = if (canLongPress) {
+            var result = DECISION_CANCEL
+            val finished = withTimeoutOrNull(longPressTimeout) {
+                result = awaitFeedDecision(probe)
+                true
+            }
+            if (finished == null) DECISION_LONG_PRESS else result
+        } else {
+            awaitFeedDecision(probe)
+        }
+
+        when (decision) {
+            DECISION_LONG_PRESS -> {
+                var started = false
+                try {
+                    started = true
+                    onLongPressStart()
+                    // 长按生效后吞掉后续移动与抬手，避免触发翻页或点按
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val anyPressed = event.changes.any { it.pressed }
+                        event.changes.forEach { it.consume() }
+                        if (!anyPressed) break
+                    }
+                } finally {
+                    if (started) onLongPressEnd()
+                }
+            }
+
+            DECISION_SEEK -> {
+                var ended = false
+                try {
+                    onSeekStart()
+                    onSeekDrag(probe.totalDx)
+                    var lastX = downPos.x + probe.totalDx
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            ended = true
+                            break
+                        }
+                        val x = change.position.x
+                        val dragAmount = x - lastX
+                        lastX = x
+                        change.consume()
+                        if (dragAmount != 0f) onSeekDrag(dragAmount)
+                    }
+                } finally {
+                    if (ended) onSeekEnd() else onSeekCancel()
+                }
+            }
+
+            DECISION_TAP -> {
+                if (!down.isConsumed) onTap(probe.upPos)
+            }
+
+            else -> Unit
         }
     }
 }
@@ -1851,8 +2123,10 @@ private fun ZoomableFeedImage(
     file: File,
     isActive: Boolean,
     onZoomChanged: (Boolean) -> Unit,
+    onCenterTap: () -> Unit,
 ) {
     val context = LocalContext.current
+    val currentCenterTap by rememberUpdatedState(onCenterTap)
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     // 图片宽高比（宽/高），用于按图片实际 Fit 后的显示区域计算拖动边界；0 表示未知
@@ -1937,6 +2211,14 @@ private fun ZoomableFeedImage(
                                 next.x.coerceIn(-maxX, maxX),
                                 next.y.coerceIn(-maxY, maxY),
                             )
+                        }
+                    },
+                    onTap = { tap ->
+                        // 未放大时点击屏幕正中间切换全屏（隐藏 / 显示界面元素）；放大状态下忽略以免误触
+                        if (scale <= 1.01f &&
+                            isCenterTap(tap, size.width.toFloat(), size.height.toFloat())
+                        ) {
+                            currentCenterTap()
                         }
                     },
                 )
@@ -2120,6 +2402,34 @@ private fun SeekOsdOverlay(
                     )
                 }
             }
+        }
+    }
+}
+
+/** 长按侧边 2 倍速快进时的顶部提示 */
+@Composable
+private fun FastForwardOsd(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        color = Color.Black.copy(alpha = 0.58f),
+        shape = RoundedCornerShape(50),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = "2×",
+                color = Color.White,
+                fontSize = 15.sp,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+            Text(
+                text = "快进中",
+                color = Color.White.copy(alpha = 0.88f),
+                fontSize = 12.sp,
+            )
         }
     }
 }

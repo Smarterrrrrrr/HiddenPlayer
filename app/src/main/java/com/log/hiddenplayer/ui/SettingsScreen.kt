@@ -610,6 +610,27 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    // 长按侧边 2 倍速快进
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("长按侧边 2 倍速快进", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                text = "播放视频时按住屏幕左右侧边即以 2 倍速快进，松手恢复原速；关闭后长按侧边不再触发快进。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = settings.longPressFastForwardEnabled,
+                            onCheckedChange = vm::setLongPressFastForwardEnabled,
+                        )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     // 底部删除按钮
                     Row(
                         modifier = Modifier

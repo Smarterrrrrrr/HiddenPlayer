@@ -74,6 +74,8 @@ data class AppSettings(
     val seekSensitivity: Int = SEEK_SENSITIVITY_DEFAULT,
     /** 播放页底部收藏按钮左侧是否显示删除按钮 */
     val feedDeleteButtonEnabled: Boolean = true,
+    /** 播放视频时是否允许长按屏幕侧边 2 倍速快进 */
+    val longPressFastForwardEnabled: Boolean = true,
     /** 是否在屏幕侧边显示小收藏按钮 */
     val sideFavoriteEnabled: Boolean = true,
     /** 侧边收藏按钮是否放在左侧（默认右侧） */
